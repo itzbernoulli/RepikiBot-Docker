@@ -1,0 +1,58 @@
+# ===================================================================
+# ANTI-PATTERN DOCKERFILE - DO NOT USE IN PRODUCTION
+# Episode 2.10: Dockerfile Patterns and Anti-Patterns
+# ===================================================================
+# This file demonstrates WRONG approaches for educational purposes
+# Build with: docker build -f Dockerfile.antipattern -t episode-2.10-bad .
+# ===================================================================
+
+# ❌ ANTI-PATTERN #1: Using 'latest' tag (non-deterministic)
+FROM python:latest
+# Problem: Different builds pull different versions, causing drift
+
+WORKDIR /app
+
+# ❌ ANTI-PATTERN #2: Copy everything first (breaks cache)
+COPY . .
+# Problem: Code changes invalidate dependency install cache
+
+# ❌ ANTI-PATTERN #3: Separate commands (bloats image, breaks cache)
+RUN apt-get update
+RUN apt-get install -y gcc libpq-dev
+# Problem: Update cache persists in layer, stale index risk
+
+# ❌ ANTI-PATTERN #4: No cache optimization
+RUN pip install -r requirements.txt
+# Problem: Re-downloads packages every build
+
+# ❌ ANTI-PATTERN #5: Single stage with build tools in production
+# Problem: gcc, build-essential add ~200MB, increase attack surface
+# (No multi-stage build - everything stays in final image)
+
+# ❌ ANTI-PATTERN #6: Run as root (default)
+# Problem: Container breakout gives root on host
+# (No USER instruction - runs as root)
+
+# ❌ ANTI-PATTERN #7: Secrets in ENV
+ENV API_KEY=secret123
+# Problem: Visible in image history and 'docker inspect'
+
+# ❌ ANTI-PATTERN #8: No cleanup
+# Problem: apt cache and build tools bloat the image
+
+EXPOSE 8080
+
+# ❌ ANTI-PATTERN #9: No health check
+# Problem: Orchestrators can't detect app failures
+
+# ❌ ANTI-PATTERN #10: Shell form CMD
+CMD python app.py
+# Problem: /bin/sh becomes PID 1, doesn't forward SIGTERM
+
+# ===================================================================
+# RESULT:
+# - Image size: ~800MB (with build tools)
+# - Slow cache: Code changes invalidate everything
+# - Runs as root: Security risk
+# - No graceful shutdown: docker stop takes 10s
+# ===================================================================

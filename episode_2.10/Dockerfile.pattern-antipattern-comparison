@@ -1,0 +1,183 @@
+# syntax=docker/dockerfile:1
+# ===================================================================
+# DOCKERFILE PATTERNS VS ANTI-PATTERNS - EDUCATIONAL COMPARISON
+# Episode 2.10: Dockerfile Patterns and Anti-Patterns
+# ===================================================================
+# This file shows WRONG and RIGHT approaches side-by-side
+# Build the correct version with: docker build -t episode-2.10 .
+# ===================================================================
+
+# ╔═══════════════════════════════════════════════════════════════╗
+# ║ PATTERN #1: BASE IMAGE VERSIONING                             ║
+# ╚═══════════════════════════════════════════════════════════════╝
+
+# ❌ ANTI-PATTERN: Using 'latest' tag (non-deterministic)
+# FROM python:latest
+# Problem: Different builds pull different versions, causing drift
+
+# ✅ PATTERN: Pin specific version with OS variant
+FROM python:3.9.18-slim-bullseye AS builder
+# Benefit: Reproducible builds, explicit OS choice
+
+
+# ╔═══════════════════════════════════════════════════════════════╗
+# ║ PATTERN #2: DEPENDENCY CACHING & INSTRUCTION ORDER            ║
+# ╚═══════════════════════════════════════════════════════════════╝
+
+WORKDIR /app
+
+# ❌ ANTI-PATTERN: Copy everything first
+# COPY . .
+# RUN pip install -r requirements.txt
+# Problem: Code changes invalidate pip install cache
+
+# ✅ PATTERN: Copy only dependency manifest first
+COPY requirements.txt .
+
+# ╔═══════════════════════════════════════════════════════════════╗
+# ║ PATTERN #3: PACKAGE MANAGER OPTIMIZATION                      ║
+# ╚═══════════════════════════════════════════════════════════════╝
+
+# ❌ ANTI-PATTERN: Separate commands (bloats image, breaks cache)
+# RUN apt-get update
+# RUN apt-get install -y gcc libpq-dev
+# Problem: Update cache persists in layer, stale index risk
+
+# ✅ PATTERN: Combine commands with cleanup in same layer
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    libpq-dev \
+    # --no-install-recommends: Skip suggested packages (saves ~100MB)
+    # Single RUN: Cleanup removes cache from same layer
+    && rm -rf /var/lib/apt/lists/*
+
+
+# ╔═══════════════════════════════════════════════════════════════╗
+# ║ PATTERN #4: BUILDKIT CACHE MOUNTS                             ║
+# ╚═══════════════════════════════════════════════════════════════╝
+
+# ❌ ANTI-PATTERN: No cache optimization
+# RUN pip install -r requirements.txt
+# Problem: Re-downloads packages every build
+
+# ✅ PATTERN: Use BuildKit cache mount
+RUN --mount=type=cache,target=/root/.cache/pip \
+    mkdir -p /install && \
+    pip install --no-warn-script-location --prefix=/install -r requirements.txt
+# Benefit: Pip downloads cached across builds (10x faster rebuilds)
+# Cache mount stores downloads in /root/.cache/pip across builds
+# Installed packages go to /install (not cached)
+# mkdir -p ensures /install exists even with empty requirements
+
+
+# ╔═══════════════════════════════════════════════════════════════╗
+# ║ PATTERN #5: MULTI-STAGE BUILDS (Separate build from runtime)  ║
+# ╚═══════════════════════════════════════════════════════════════╝
+
+# ❌ ANTI-PATTERN: Single stage with build tools in production
+# Problem: gcc, build-essential add ~200MB, increase attack surface
+
+# ✅ PATTERN: Multi-stage build - Runtime stage below
+FROM python:3.9.18-slim-bullseye AS runner
+
+LABEL maintainer="Episode 2.10 Demo"
+LABEL version="1.0"
+
+WORKDIR /app
+
+# Only install RUNTIME dependencies (not build tools)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libpq5 \
+    tini \
+    && rm -rf /var/lib/apt/lists/*
+
+
+# ╔═══════════════════════════════════════════════════════════════╗
+# ║ PATTERN #6: SECURITY - NON-ROOT USER                          ║
+# ╚═══════════════════════════════════════════════════════════════╝
+
+# ❌ ANTI-PATTERN: Run as root (default)
+# Problem: Container breakout gives root on host
+
+# ✅ PATTERN: Create and use non-root user
+RUN groupadd -r appuser --gid=1000 && \
+    useradd -r -g appuser --uid=1000 --home-dir=/app appuser
+
+
+# ╔═══════════════════════════════════════════════════════════════╗
+# ║ PATTERN #7: SECRETS MANAGEMENT                                ║
+# ╚═══════════════════════════════════════════════════════════════╝
+
+# ❌ ANTI-PATTERN: Secrets in ENV or COPY
+# ENV API_KEY=secret123
+# COPY .env .
+# Problem: Visible in image history and 'docker inspect'
+
+# ✅ PATTERN: Use BuildKit secrets (not shown in layers)
+# RUN --mount=type=secret,id=api_key,target=/run/secrets/api_key \
+#     export API_KEY=$(cat /run/secrets/api_key) && \
+#     curl -H "Authorization: $API_KEY" https://api.example.com/setup
+# Build with: docker build --secret id=api_key,src=./secret.txt .
+
+
+# ╔═══════════════════════════════════════════════════════════════╗
+# ║ PATTERN #8: EFFICIENT LAYER ORDERING                          ║
+# ╚═══════════════════════════════════════════════════════════════╝
+
+# Copy installed packages from builder (only what's needed)
+COPY --from=builder /install /usr/local
+
+# ❌ ANTI-PATTERN: Copy code early (breaks cache)
+# COPY . .
+
+# ✅ PATTERN: Copy application code LAST (most volatile)
+COPY --chown=appuser:appuser . .
+# --chown: Set ownership at copy time (avoids extra RUN chown layer)
+
+
+# ╔═══════════════════════════════════════════════════════════════╗
+# ║ PATTERN #9: USER CONTEXT                                      ║
+# ╚═══════════════════════════════════════════════════════════════╝
+
+# Switch to non-root user
+USER appuser
+
+# All subsequent commands run as appuser (least privilege)
+
+
+# ╔═══════════════════════════════════════════════════════════════╗
+# ║ PATTERN #10: DOCUMENTATION & HEALTH                           ║
+# ╚═══════════════════════════════════════════════════════════════╝
+
+EXPOSE 8080
+
+# ❌ ANTI-PATTERN: No health check
+# Problem: Orchestrators can't detect app failures
+
+# ✅ PATTERN: Define health check
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8080/health', timeout=2)" || exit 1
+
+
+# ╔═══════════════════════════════════════════════════════════════╗
+# ║ PATTERN #11: SIGNAL HANDLING                                  ║
+# ╚═══════════════════════════════════════════════════════════════╝
+
+# ❌ ANTI-PATTERN: Shell form CMD
+# CMD python app.py
+# Problem: /bin/sh becomes PID 1, doesn't forward SIGTERM
+
+# ✅ PATTERN: Use tini as PID 1 + exec form
+ENTRYPOINT ["/usr/bin/tini", "--"]
+CMD ["python", "app.py"]
+# Benefit: Proper signal handling, zombie reaping, graceful shutdown
+
+# ===================================================================
+# BUILD COMPARISON:
+# ===================================================================
+# Anti-pattern build: ~800MB, slow cache, runs as root
+# Best practice build: ~150MB, fast cache, non-root, secure
+#
+# Build: docker build -t episode-2.10 .
+# Run:   docker run -p 8080:8080 episode-2.10
+# ===================================================================

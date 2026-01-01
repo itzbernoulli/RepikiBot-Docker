@@ -1,0 +1,27 @@
+# ===================================================================
+# Python Dependencies - Episode 2.10
+# ===================================================================
+# PATTERN: Pin exact versions for reproducibility
+# Use: pip install -r requirements.txt
+# ===================================================================
+
+# No external dependencies needed for this demo
+# The app uses only Python standard library
+
+# In a real application, you would pin versions like this:
+# flask==2.3.2
+# requests==2.31.0
+# psycopg2-binary==2.9.6
+# redis==4.5.5
+
+# ANTI-PATTERN: Unpinned versions
+# flask
+# requests
+
+# ANTI-PATTERN: Using >= or ~=
+# flask>=2.0.0
+# requests~=2.30
+
+# PATTERN: Exact pinning with hashes (highest security)
+# flask==2.3.2 \
+#     --hash=sha256:77fd4e1249d8c9923de34907236b747ced06e5467ecac1a419b5b12e2eab5d58

@@ -12,7 +12,30 @@ Docker tutorials and sample applications from the RepikiBot YouTube channel.
 - Environment variable configuration
 - Dockerfile optimization (layer caching, security)
 
-**[View Tutorial →](./episode_1.10/)**
+**[View Tutorial →](https://www.youtube.com/watch?v=JWTWPX34uTA&list=PLTVMsrr-pKRdZpW4-qBohAz5HOHHCxvCv&index=10)**
+
+---
+
+### Episode 2.10 - Dockerfile Patterns and Anti-Patterns
+**Topics Covered:**
+- Base image versioning and pinning strategies
+- Multi-stage builds for production optimization
+- Layer caching and instruction ordering
+- BuildKit cache mounts and secret management
+- Non-root user security patterns
+- Signal handling and graceful shutdown (PID 1, tini)
+- Package manager optimization and cleanup
+- .dockerignore for build context optimization
+- Health checks and container orchestration
+- Dockerfile linting and security scanning
+
+**To build and run:**
+```bash
+cd episode_2.10
+docker build -f Dockerfile.pattern-antipattern-comparison -t episode-2.10 .
+```
+
+**[View Tutorial →](https://www.youtube.com/watch?v=JVbk0-IkbEU&list=PLTVMsrr-pKRdZpW4-qBohAz5HOHHCxvCv&index=20)**
 
 ---
 

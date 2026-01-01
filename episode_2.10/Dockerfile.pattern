@@ -1,0 +1,86 @@
+# syntax=docker/dockerfile:1
+# ===================================================================
+# BEST PRACTICE DOCKERFILE - PRODUCTION READY
+# Episode 2.10: Dockerfile Patterns and Anti-Patterns
+# ===================================================================
+# This file demonstrates RIGHT approaches for production use
+# Build with: docker build -f Dockerfile.pattern -t episode-2.10-good .
+# ===================================================================
+
+# ✅ PATTERN #1: Pin specific version with OS variant
+FROM python:3.9.18-slim-bullseye AS builder
+# Benefit: Reproducible builds, explicit OS choice
+
+WORKDIR /app
+
+# ✅ PATTERN #2: Copy only dependency manifest first
+COPY requirements.txt .
+# Benefit: Code changes don't invalidate dependency cache
+
+# ✅ PATTERN #3: Combine commands with cleanup in same layer
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    libpq-dev \
+    # --no-install-recommends: Skip suggested packages (saves ~100MB)
+    # Single RUN: Cleanup removes cache from same layer
+    && rm -rf /var/lib/apt/lists/*
+
+# ✅ PATTERN #4: Use BuildKit cache mount
+RUN --mount=type=cache,target=/root/.cache/pip \
+    mkdir -p /install && \
+    pip install --no-warn-script-location --prefix=/install -r requirements.txt
+# Benefit: Pip downloads cached across builds (10x faster rebuilds)
+
+# ✅ PATTERN #5: Multi-stage build - Runtime stage
+FROM python:3.9.18-slim-bullseye AS runner
+
+LABEL maintainer="Episode 2.10 Demo"
+LABEL version="1.0"
+
+WORKDIR /app
+
+# Only install RUNTIME dependencies (not build tools)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libpq5 \
+    tini \
+    && rm -rf /var/lib/apt/lists/*
+
+# ✅ PATTERN #6: Create and use non-root user
+RUN groupadd -r appuser --gid=1000 && \
+    useradd -r -g appuser --uid=1000 --home-dir=/app appuser
+
+# ✅ PATTERN #7: Secrets Management (BuildKit secrets - not shown in layers)
+# RUN --mount=type=secret,id=api_key,target=/run/secrets/api_key \
+#     export API_KEY=$(cat /run/secrets/api_key) && \
+#     curl -H "Authorization: $API_KEY" https://api.example.com/setup
+# Build with: docker build --secret id=api_key,src=./secret.txt .
+
+# ✅ PATTERN #8: Copy installed packages from builder (only what's needed)
+COPY --from=builder /install /usr/local
+
+# ✅ PATTERN #8: Copy application code LAST (most volatile)
+COPY --chown=appuser:appuser . .
+# --chown: Set ownership at copy time (avoids extra RUN chown layer)
+
+# ✅ PATTERN #9: Switch to non-root user
+USER appuser
+# All subsequent commands run as appuser (least privilege)
+
+EXPOSE 8080
+
+# ✅ PATTERN #10: Define health check
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8080/health', timeout=2)" || exit 1
+
+# ✅ PATTERN #11: Use tini as PID 1 + exec form
+ENTRYPOINT ["/usr/bin/tini", "--"]
+CMD ["python", "app.py"]
+# Benefit: Proper signal handling, zombie reaping, graceful shutdown
+
+# ===================================================================
+# RESULT:
+# - Image size: ~150MB (minimal runtime)
+# - Fast cache: Only rebuilds what changed
+# - Runs as non-root: Secure by default
+# - Graceful shutdown: docker stop completes in <1s
+# ===================================================================
