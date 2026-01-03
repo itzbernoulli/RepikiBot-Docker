@@ -5,14 +5,16 @@
 # Use: pip install -r requirements.txt
 # ===================================================================
 
-# No external dependencies needed for this demo
-# The app uses only Python standard library
+# Example dependencies to demonstrate caching benefits
+# These packages take time to download/install, showing the difference
+# between good and bad Dockerfile patterns
 
-# In a real application, you would pin versions like this:
-# flask==2.3.2
-# requests==2.31.0
-# psycopg2-binary==2.9.6
-# redis==4.5.5
+flask==2.3.2
+requests==2.31.0
+psycopg2-binary==2.9.6
+redis==4.5.5
+numpy==1.24.3
+pandas==2.0.2
 
 # ANTI-PATTERN: Unpinned versions
 # flask

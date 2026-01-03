@@ -4,11 +4,19 @@
 # ===================================================================
 # This file demonstrates WRONG approaches for educational purposes
 # Build with: docker build -f Dockerfile.antipattern -t episode-2.10-bad .
+#
+# WARNING: This Dockerfile may fail to build! That's intentional.
+# It demonstrates real-world consequences of using anti-patterns.
 # ===================================================================
 
 # ❌ ANTI-PATTERN #1: Using 'latest' tag (non-deterministic)
 FROM python:latest
 # Problem: Different builds pull different versions, causing drift
+# Consequences:
+# - Builds that worked yesterday may fail today
+# - Different developers get different Python versions
+# - CI/CD pipelines become non-reproducible
+# - Current state: :latest pulls Python 3.14, breaks old packages!
 
 WORKDIR /app
 
@@ -51,8 +59,10 @@ CMD python app.py
 
 # ===================================================================
 # RESULT:
-# - Image size: ~800MB (with build tools)
+# - May fail to build: :latest tag causes version drift and breakage
+# - Image size: ~800MB (with build tools, if it builds)
 # - Slow cache: Code changes invalidate everything
 # - Runs as root: Security risk
 # - No graceful shutdown: docker stop takes 10s
+# - Non-reproducible: Works today, breaks tomorrow
 # ===================================================================

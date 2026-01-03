@@ -21,9 +21,9 @@
 
 ## 🎯 Learning Objectives
 
-This episode demonstrates **11 critical Dockerfile patterns**:
+This episode demonstrates **11 critical Dockerfile patterns** with hands-on comparison:
 
-1. ✅ **Base Image Versioning** - Pin versions vs `latest`
+1. ✅ **Base Image Versioning** - Pin versions vs `latest` (see build failure!)
 2. ✅ **Dependency Caching** - Optimize layer order
 3. ✅ **Package Manager Cleanup** - Minimize image size
 4. ✅ **BuildKit Cache Mounts** - Speed up builds 10x
@@ -35,6 +35,8 @@ This episode demonstrates **11 critical Dockerfile patterns**:
 10. ✅ **Signal Handling** - Graceful shutdown with tini
 11. ✅ **Build Context** - .dockerignore optimization
 
+**Note:** The anti-pattern Dockerfile intentionally fails to build, demonstrating real-world consequences of poor practices.
+
 ---
 
 ## 🚀 Quick Start
@@ -43,14 +45,33 @@ This episode demonstrates **11 critical Dockerfile patterns**:
 
 ```bash
 # Build the ANTI-PATTERN version (demonstrates bad practices)
+# NOTE: This may fail! That's intentional - it shows why :latest is dangerous
 docker build -f Dockerfile.antipattern -t episode-2.10-bad .
 
 # Build the PATTERN version (production-ready best practices)
+# This should always succeed due to pinned versions
 docker build -f Dockerfile.pattern -t episode-2.10-good .
 
 # Optional: Build the educational comparison Dockerfile (shows ✅ right vs ❌ wrong)
 docker build -f Dockerfile.pattern-antipattern-comparison -t episode-2.10 .
 ```
+
+**Understanding the :latest problem:**
+
+The anti-pattern Dockerfile uses `python:latest`, which demonstrates several real issues:
+
+1. **Non-deterministic builds** - :latest changes over time
+2. **Version drift** - Different developers/environments get different Python versions
+3. **Possible build failures** - Currently :latest = Python 3.14, which breaks old packages
+4. **"Works on my machine"** - What worked 6 months ago fails today
+
+**Outcomes you might see:**
+- ✅ **Build succeeds** (if you have an older cached `python:latest` = 3.9/3.10)
+- ❌ **Build fails** (if you pull fresh `python:latest` = 3.14, incompatible with numpy 1.24.3)
+
+Both outcomes teach the lesson: `:latest` is unpredictable!
+
+The pattern version **always succeeds** because it pins `python:3.9.18-slim-bullseye`
 
 ### Run the Container
 
@@ -72,11 +93,50 @@ docker rm demo
 
 ## 🔬 Hands-On Experiments
 
-### Experiment 1: Image Size Comparison
+### Experiment 1: The :latest Problem (Non-Deterministic Builds)
+
+**Objective:** Demonstrate why using :latest causes unpredictable builds
+
+```bash
+# Force pull fresh :latest to see current behavior
+docker pull python:latest
+
+# Try to build the anti-pattern version
+docker build -f Dockerfile.antipattern -t episode-2.10-bad .
+
+# Build the pattern version
+docker build -f Dockerfile.pattern -t episode-2.10-good .
+```
+
+**Possible Outcomes:**
+
+**Scenario A - Build Fails (most likely):**
+- ❌ Anti-pattern: Fails because `python:latest` (3.14) is incompatible with numpy 1.24.3
+- ✅ Pattern: Succeeds with pinned `python:3.9.18-slim-bullseye`
+
+**Scenario B - Build Succeeds (cached older :latest):**
+- ❌ Anti-pattern: Succeeds but uses different Python version than teammate/CI
+- ✅ Pattern: Succeeds with same version as everyone else
+
+**Lesson Learned:**
+- Using `:latest` creates **non-reproducible builds**
+- Today's success = tomorrow's failure
+- Different developers/CI systems get different results
+- "Works on my machine" syndrome in production
+- **Failure is actually a feature here** - it teaches the lesson immediately!
+- Pinned versions guarantee reproducibility across time/teams/environments
+
+---
+
+### Experiment 2: Image Size Comparison
 
 **Objective:** See the dramatic impact of multi-stage builds and best practices
 
 ```bash
+# For this experiment, we need to make anti-pattern buildable
+# Temporarily use a compatible Python version
+sed -i.bak 's/FROM python:latest/FROM python:3.9/' Dockerfile.antipattern
+
 # Build both versions
 docker build -f Dockerfile.antipattern -t episode-2.10-bad .
 docker build -f Dockerfile.pattern -t episode-2.10-good .
@@ -87,6 +147,9 @@ docker images | grep episode-2.10
 # Inspect layers in detail
 docker history episode-2.10-bad
 docker history episode-2.10-good
+
+# Restore original
+mv Dockerfile.antipattern.bak Dockerfile.antipattern
 ```
 
 **Expected Result:**
@@ -95,7 +158,7 @@ docker history episode-2.10-good
 
 ---
 
-### Experiment 2: Build Cache Performance
+### Experiment 3: Build Cache Performance
 
 **Objective:** Understand how instruction order affects rebuild speed
 
@@ -130,7 +193,7 @@ git checkout app.py
 
 ---
 
-### Experiment 3: Signal Handling & Graceful Shutdown
+### Experiment 4: Signal Handling & Graceful Shutdown
 
 **Objective:** Compare shutdown behavior
 
@@ -158,7 +221,7 @@ docker rm good-shutdown
 
 ---
 
-### Experiment 4: Security Comparison
+### Experiment 5: Security Comparison
 
 **Objective:** Verify user context and security posture
 
@@ -187,7 +250,7 @@ docker run --rm episode-2.10-good env | grep -i key
 
 ---
 
-### Experiment 5: Build Context Optimization
+### Experiment 6: Build Context Optimization
 
 **Objective:** Measure .dockerignore impact
 
@@ -214,7 +277,7 @@ docker rmi test-no-ignore test-with-ignore
 
 ---
 
-### Experiment 6: Health Check Verification
+### Experiment 7: Health Check Verification
 
 **Objective:** Test orchestration-ready health monitoring
 
@@ -242,7 +305,7 @@ docker stop health-test && docker rm health-test
 
 ---
 
-### Experiment 7: Full Comparison Script
+### Experiment 8: Full Comparison Script
 
 **Objective:** Run all comparisons at once
 
